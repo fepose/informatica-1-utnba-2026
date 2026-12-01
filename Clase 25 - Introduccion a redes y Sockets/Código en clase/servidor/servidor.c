@@ -1,0 +1,137 @@
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/types.h>
+#include <unistd.h>
+
+// Número máximo de conexiones en cola de espera permitidas
+#define BACKLOG 10
+
+int main(int argc, char* argv[]){
+    
+    int port, status, client_length, enable, error = 0;
+    // File descriptor correspondiente al socket de escucha de conexiones entrantes
+    int listen_socket_fd;
+    // File descriptor correspondiente al socket de conexión con el cliente
+    int client_socket_fd;
+    // Estructura que contiene la información de dirección del servidor
+    struct sockaddr_in server_data;
+    // Estructura que contiene la información de dirección del cliente
+    struct sockaddr_in client_data;
+
+    /**********************************************
+    ******        Obtención del Puerto       ******
+    **********************************************/
+
+    // Obtención del número de puerto recibido como argumento del programa
+    if(argc < 2){
+        printf("Debe ingresar el puerto como parametro.\n");
+        printf("Uso: %s <PUERTO>\n", argv[0]);
+        error = 1;
+    }
+    else{
+        port = atoi(argv[1]);
+        if(port == 0){
+            printf("Puerto invalido.\n");
+            error = 1;
+        }
+    }
+
+    /**********************************************
+    ******    Comienzo etapa del servidor    ******
+    **********************************************/
+
+    // Creación del socket de escucha con configuración para IPv4 y TCP
+    if(!error){
+        // int socket(int domain, int type, int protocol);
+        listen_socket_fd = socket(AF_INET, SOCK_STREAM, 0);
+        if(listen_socket_fd == -1){
+            printf("Error en socket().\n");
+            error = 1;
+        }
+    }
+
+    // Configuración de la información de dirección del servidor
+    if(!error){
+        
+        server_data.sin_family = AF_INET;
+        server_data.sin_addr.s_addr = INADDR_ANY;
+        server_data.sin_port = htons(port);
+        memset(&(server_data.sin_zero), 0, 8);
+
+         // Configuración de la opción del socket para permitir la reutilización del puerto después del cierre del servidor
+        enable = 1;
+        status = setsockopt(listen_socket_fd, SOL_SOCKET, SO_REUSEADDR, &enable, sizeof(enable));
+        if(status == -1){
+            printf("Error en setsockopt().\n");
+            error = 1;
+        }
+    }
+
+    // Asociación del socket con la configuración de dirección IP y puerto especificada
+    if(!error){
+        // int bind(int sockfd, const struct sockaddr *addr, socklen_t addrlen);
+        status = bind(listen_socket_fd, (struct sockaddr *)&server_data, sizeof(server_data));
+        if(status == -1){
+            printf("Error en bind().\n");
+            error = 1;
+        }
+    }
+
+    // Configuración del socket de escucha para aceptar conexiones entrantes
+    if(!error){
+        // int listen(int sockfd, int backlog);
+        status = listen(listen_socket_fd, BACKLOG);
+        if(status == -1){
+            printf("Error en listen().\n");
+            error = 1;
+        }
+    }
+
+    // Inicio de la aceptación de conexiones y del envío y recepción de mensajes
+    if(!error){
+
+        // Indicación del estado de ejecución del servidor y del puerto utilizado
+        printf("Servidor corriendo en el puerto: %d.\n", port);
+
+        // Bucle de aceptación de conexiones mientras no se produzca un error
+        while(!error){
+
+            // Aceptación de la conexión entrante
+            client_length = sizeof(struct sockaddr_in);
+            // int accept(int sockfd, struct sockaddr *addr, socklen_t *addrlen);
+            client_socket_fd = accept(listen_socket_fd, (struct sockaddr *)&client_data, (socklen_t *)&client_length);
+            if(client_socket_fd == -1){
+                printf("Error en accept().\n");
+                error = 1;
+            }
+            else{
+                // Visualización de la dirección IP del cliente conectado
+                printf("Se obtuvo una conexion desde la IP: %s.\n", inet_ntoa((struct in_addr)client_data.sin_addr));
+
+                // Envío del mensaje de bienvenida al cliente
+                // ssize_t send(int sockfd, const void *buf, size_t len, int flags);
+                status = send(client_socket_fd, "Bienvenido! Conectado al servidor!", 34, 0);
+                if(status == -1){
+                    printf("Error en send().\n");
+                    error = 1;
+                }
+
+                // Cierre del socket correspondiente al cliente
+                close(client_socket_fd);
+                printf("Conexion con cliente finalizada.\n");
+            }
+        }
+
+        // Cierre del socket de escucha
+        close(listen_socket_fd);
+        printf("Servidor finalizado.\n");
+
+    }
+
+    return 0;
+
+}
